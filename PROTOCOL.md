@@ -20,7 +20,7 @@ Scripts in this folder:
 
 ### Setting up units (`provision_ac.py`, Windows)
 
-1. Reset each unit's Wi-Fi (unit off, hold **Mode + Wi-Fi** for about 1 s).
+1. Reset each unit's Wi-Fi: **hold the Wi-Fi button** on the remote until the unit beeps.
 2. Run `python provision_ac.py`. It:
    - asks which Wi-Fi adapter to use for the AC hotspots (that adapter drops its current network
      while it works; pick a spare one, e.g. a USB dongle),
@@ -51,9 +51,7 @@ Options: `--interface "Wi-Fi 2"`, `--ssid SMART_xxxx` (repeatable, skips the sca
 | Module address on its hotspot | `10.10.100.254`; clients get `10.10.100.x` |
 | Wi-Fi band | 2.4 GHz only |
 | Open ports | TCP 80 (setup API), TCP 12416 (control), UDP 12414 (discovery) |
-| Reset Wi-Fi | Unit off, hold **Mode + Wi-Fi** on the remote for about 1 s until it beeps |
-
-Pressing the Wi-Fi button alone toggles the unit's Wi-Fi on and off (icon on the remote).
+| Reset Wi-Fi | **Hold the Wi-Fi button** on the remote until the unit beeps (verified on Nordic R32). Other Gree-style remotes may need **Mode + Wi-Fi** held together with the unit off |
 
 ## 2. Wi-Fi setup (hotspot mode, TCP 80)
 

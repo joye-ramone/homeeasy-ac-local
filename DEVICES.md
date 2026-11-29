@@ -4,7 +4,7 @@ Units known to work with this project (Home Easy app, local protocol on TCP 1241
 
 | Brand | Model | Status | Wi-Fi module | Hotspot | Hotspot password | Source |
 |---|---|---|---|---|---|---|
-| Cooper&Hunter | **Nordic R32** (wall split) | ✅ Tested: Wi-Fi setup, discovery, status, power, mode, fan, display. 3 units | MAC prefix `08:BC:20` (Hangzhou Royal Cloud Technology) | `SMART_xxxx` | `88888888` | This project |
+| Cooper&Hunter | **Nordic R32** (wall split) | ✅ Tested: Wi-Fi setup, discovery, status, power, mode, fan, display. 3 units. Wi-Fi reset: hold **Wi-Fi** on the remote | MAC prefix `08:BC:20` (Hangzhou Royal Cloud Technology) | `SMART_xxxx` | `88888888` | This project |
 | Cooper&Hunter | Nordic Premium CH-S09FTXN-PW | ✅ Reported working (control protocol) | not stated | not stated | not stated | [homeeasylib](https://github.com/ki0ki0/homeeasylib) |
 
 ✅ tested or reported working · ⚠️ partly working · ❌ does not work
@@ -18,7 +18,8 @@ Units known to work with this project (Home Easy app, local protocol on TCP 1241
 ## How to tell if your unit is compatible
 
 - The official app is **Home Easy** (Android `net.conditioner.web`).
-- After a Wi-Fi reset (unit off, hold **Mode + Wi-Fi** for about 1 s) a hotspot called `SMART_xxxx` appears.
+- After a Wi-Fi reset (hold the **Wi-Fi** button on the remote until the unit beeps; on some other
+  models **Mode + Wi-Fi** with the unit off) a hotspot called `SMART_xxxx` appears.
 - On its hotspot the module is at `10.10.100.254` and has TCP 80 and TCP 12416 open.
 - On your network it answers `python ac_control.py discover`.
 

@@ -54,9 +54,10 @@ UDP 7000 instead, it is a Gree unit: use gree-remote or Home Assistant's Gree in
 
 ## 1. Put the units on your Wi-Fi
 
-1. **Reset each unit's Wi-Fi:** switch the unit off with the remote, then hold **Mode** and the
-   **Wi-Fi** button together for about 1 second until it beeps. Within a minute or two a hotspot
-   called `SMART_xxxx` appears. (The Wi-Fi button alone switches the unit's Wi-Fi on and off.)
+1. **Reset each unit's Wi-Fi:** point the remote at the unit and **hold the Wi-Fi button** until
+   the unit beeps (this is how it works on the Nordic R32). Within a minute or two a hotspot called
+   `SMART_xxxx` appears. If holding Wi-Fi alone does nothing on your model, try holding **Mode** and
+   **Wi-Fi** together with the unit off (the usual combination on other Gree-style remotes).
 2. Run:
    ```
    python provision_ac.py
