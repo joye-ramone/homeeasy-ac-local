@@ -1,3 +1,7 @@
+# your units' ids and IPs
+profile.json
+profile.json.tmp
+
 __pycache__/
 *.py[cod]
 .venv/

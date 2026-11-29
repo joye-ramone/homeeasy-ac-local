@@ -1,0 +1,15 @@
+{
+  "broadcast": "192.168.1.255",
+  "devices": {
+    "bedroom": {
+      "id": "08bc20a1b2c3",
+      "ip": "192.168.1.44",
+      "label": "Bedroom"
+    },
+    "living": {
+      "id": "08bc20d4e5f6",
+      "ip": "192.168.1.45",
+      "label": "Living room"
+    }
+  }
+}

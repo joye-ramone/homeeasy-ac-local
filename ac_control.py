@@ -3,9 +3,23 @@
 Protocol details: see PROTOCOL.md next to this file.
 Discovery on UDP 12414, status/control as 21-byte frames on TCP 12416.
 
-  python ac_control.py discover [-b 192.168.1.255]
-  python ac_control.py status <ip> [--raw]
-  python ac_control.py set <ip> [--app-rules] key=value ...
+  python ac_control.py discover [-b 192.168.1.255] [--save]
+  python ac_control.py list
+  python ac_control.py name <unit> <new-name>
+  python ac_control.py forget <name>
+  python ac_control.py status <unit|all> [--raw]
+  python ac_control.py set <unit|all> [--app-rules] key=value ...
+
+<unit> is a name from the profile, an IP address or a device id (12 hex digits);
+`all` means every unit in the profile.
+
+Profile: profile.json next to this script (or --profile=PATH, or the AC_PROFILE
+environment variable) maps names to units:
+  {"broadcast": "192.168.1.255",
+   "devices": {"bedroom": {"id": "08bc20a1b2c3", "ip": "192.168.1.44", "label": "Bedroom"}}}
+`discover --save` adds new units as ac-<last 4 of id> and updates IPs of known ones.
+If a named unit does not answer at its saved IP, it is looked up again by id and the
+profile is updated.
 
 By default `set` changes exactly the fields you name and nothing else.
 With --app-rules it also applies the official app's checks and side effects
@@ -35,6 +49,9 @@ Settings (applied in this order: power, tempunit, mode, then as given):
   wdmode     0-3                      advanced: raw "wdNumberMode" bits, not used by the app UI
 Standard library only.
 """
+import json
+import os
+import re
 import socket
 import sys
 import time
@@ -418,31 +435,260 @@ def show(f):
         print(f'{k:10} {v}')
 
 
+# ---------------------------------------------------------------- profile (names for units)
+
+DEFAULT_PROFILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'profile.json')
+IP_RE = re.compile(r'^\d{1,3}(\.\d{1,3}){3}$')
+ID_RE = re.compile(r'^[0-9a-f]{12}$')
+NAME_RE = re.compile(r'^[a-z0-9][a-z0-9_-]{0,31}$')
+
+
+class ProfileError(Exception):
+    pass
+
+
+def profile_path(flag_value=None):
+    return flag_value or os.environ.get('AC_PROFILE') or DEFAULT_PROFILE
+
+
+def load_profile(path):
+    if not os.path.exists(path):
+        return {'devices': {}}
+    with open(path, encoding='utf-8') as fh:
+        try:
+            p = json.load(fh)
+        except json.JSONDecodeError as e:
+            raise ProfileError(f'{path} is not valid JSON: {e}')
+    p.setdefault('devices', {})
+    return p
+
+
+def save_profile(path, p):
+    tmp = path + '.tmp'
+    with open(tmp, 'w', encoding='utf-8') as fh:
+        json.dump(p, fh, indent=2, ensure_ascii=False)
+        fh.write('\n')
+    os.replace(tmp, path)
+
+
+def check_name(name):
+    name = name.lower()
+    if name == 'all' or not NAME_RE.match(name) or ID_RE.match(name):
+        raise ProfileError(f'invalid name {name!r}: use 1-32 of a-z 0-9 _ - (not "all", not an id)')
+    return name
+
+
+def norm_id(s):
+    return s.lower().replace(':', '').replace('-', '')
+
+
+def resolve(target, p):
+    """Return a list of units: dicts with name (or None), ip (or None) and id (or None)."""
+    devs = p['devices']
+    t = target.strip()
+    if t.lower() == 'all':
+        if not devs:
+            raise ProfileError('the profile has no units yet: run "discover --save"')
+        return [{'name': n, **d} for n, d in devs.items()]
+    if IP_RE.match(t):
+        for n, d in devs.items():
+            if d.get('ip') == t:
+                return [{'name': n, **d}]
+        return [{'name': None, 'ip': t, 'id': None}]
+    if ID_RE.match(norm_id(t)):
+        i = norm_id(t)
+        for n, d in devs.items():
+            if d.get('id') == i:
+                return [{'name': n, **d}]
+        return [{'name': None, 'ip': None, 'id': i}]
+    n = t.lower()
+    if n in devs:
+        return [{'name': n, **devs[n]}]
+    known = ', '.join(devs) or 'none yet'
+    raise ProfileError(f'unknown unit {target!r} (known names: {known})')
+
+
+def broadcast_of(p, override=None):
+    return override or p.get('broadcast') or '255.255.255.255'
+
+
+def locate(unit, p, path, bcast):
+    """Find a unit's current IP by id and update the profile if it changed."""
+    for ip, d in discover(bcast).items():
+        if d['id'] == unit['id']:
+            if unit['name'] and p['devices'][unit['name']].get('ip') != ip:
+                p['devices'][unit['name']]['ip'] = ip
+                save_profile(path, p)
+                print(f'note: {unit["name"]} is now at {ip} (profile updated)')
+            return ip
+    raise RuntimeError(f'unit {unit["id"]} not found on the network')
+
+
+def run_on(unit, p, path, bcast, fn):
+    """Call fn(ip) for a unit; if its saved IP fails and the id is known, look it up again."""
+    if unit.get('ip'):
+        try:
+            return fn(unit['ip'])
+        except (OSError, RuntimeError):
+            if not unit.get('id'):
+                raise
+    if not unit.get('id'):
+        raise RuntimeError('no IP or id for this unit')
+    return fn(locate(unit, p, path, bcast))
+
+
+def label(unit):
+    return unit['name'] or unit.get('ip') or unit.get('id')
+
+
+def save_found(p, found):
+    """Add new units (named ac-<last 4 of id>) and refresh IPs. Returns list of change messages."""
+    msgs = []
+    by_id = {d.get('id'): n for n, d in p['devices'].items()}
+    for ip, d in sorted(found.items()):
+        if d['id'] in by_id:
+            n = by_id[d['id']]
+            if p['devices'][n].get('ip') != ip:
+                p['devices'][n]['ip'] = ip
+                msgs.append(f'{n}: IP updated to {ip}')
+        else:
+            n = f'ac-{d["id"][-4:]}'
+            k = 2
+            while n in p['devices']:
+                n = f'ac-{d["id"][-4:]}-{k}'
+                k += 1
+            p['devices'][n] = {'id': d['id'], 'ip': ip, 'label': ''}
+            msgs.append(f'{n}: added ({ip}, id {d["id"]})')
+    return msgs
+
+
+def summary(f):
+    s = decode(f)
+    return f'{s["power"]:3}  {s["mode"]:4}  set {s["set_temp"]:5}  room {s["room_temp"]}'
+
+
+# ---------------------------------------------------------------- command line
+
 def main(a):
-    flags = {x for x in a if x.startswith('--')}
-    a = [x for x in a if not x.startswith('--')]
+    opts = {}
+    flags = set()
+    rest = []
+    for x in a:
+        if x.startswith('--') and '=' in x:
+            k, v = x[2:].split('=', 1)
+            opts[k] = v
+        elif x.startswith('--'):
+            flags.add(x)
+        else:
+            rest.append(x)
+    a = rest
+    path = profile_path(opts.get('profile'))
     try:
+        p = load_profile(path)
+        bcast_override = a[a.index('-b') + 1] if '-b' in a and a.index('-b') + 1 < len(a) else None
+        bcast = broadcast_of(p, bcast_override)
+
         if a[:1] == ['discover']:
-            b = a[a.index('-b') + 1] if '-b' in a else '255.255.255.255'
-            devs = discover(b)
+            devs = discover(bcast)
+            names = {d.get('id'): n for n, d in p['devices'].items()}
             for ip, d in devs.items():
-                print(f'{ip}  id {d["id"]}  type {d["type"]}')
+                n = names.get(d['id'])
+                print(f'{ip:15}  id {d["id"]}  type {d["type"]}' + (f'  ({n})' if n else ''))
             print(f'found {len(devs)}')
-        elif len(a) == 2 and a[0] == 'status':
-            f = status(a[1])
-            if '--raw' in flags:
-                print(f.hex(' '))
-            show(f)
-        elif len(a) >= 3 and a[0] == 'set':
-            new = set_values(a[1], a[2:], app_rules='--app-rules' in flags)
-            if new is None:
-                print('sent (no confirmation frame received)')
+            if '--save' in flags:
+                if bcast_override:
+                    p['broadcast'] = bcast_override
+                msgs = save_found(p, devs)
+                save_profile(path, p)
+                for m in msgs or ['profile already up to date']:
+                    print(m)
+                print(f'profile: {path}')
+
+        elif a[:1] == ['list']:
+            if not p['devices']:
+                print(f'no units in {path}: run "discover --save"')
+            for n, d in p['devices'].items():
+                unit = {'name': n, **d}
+                try:
+                    state = summary(run_on(unit, p, path, bcast, status))
+                except (OSError, RuntimeError) as e:
+                    state = f'not reachable ({e})'
+                lbl = f' "{d["label"]}"' if d.get('label') else ''
+                print(f'{n:12}{lbl:16} {d.get("ip") or "?":15} {d.get("id") or "?":12}  {state}')
+
+        elif len(a) >= 3 and a[0] == 'name':
+            new = check_name(a[2])
+            label_text = opts.get('label')
+            unit = resolve(a[1], p)[0]
+            if new in p['devices'] and new != unit['name']:
+                raise ProfileError(f'name {new!r} is already used')
+            if unit['name']:
+                entry = p['devices'].pop(unit['name'])
             else:
-                show(new)
+                if not unit.get('id'):
+                    found = discover(bcast)
+                    match = found.get(unit['ip'])
+                    if not match:
+                        raise ProfileError(f'no unit answers at {unit["ip"]}')
+                    unit['id'] = match['id']
+                if not unit.get('ip'):
+                    unit['ip'] = locate(unit, p, path, bcast)
+                entry = {'id': unit['id'], 'ip': unit['ip'], 'label': ''}
+            if label_text is not None:
+                entry['label'] = label_text
+            p['devices'][new] = entry
+            save_profile(path, p)
+            print(f'{new}: id {entry["id"]}, ip {entry["ip"]}' +
+                  (f', label "{entry["label"]}"' if entry.get('label') else ''))
+
+        elif len(a) == 2 and a[0] == 'forget':
+            n = a[1].lower()
+            if n not in p['devices']:
+                raise ProfileError(f'unknown name {a[1]!r}')
+            del p['devices'][n]
+            save_profile(path, p)
+            print(f'{n}: removed from the profile')
+
+        elif len(a) == 2 and a[0] == 'status':
+            units = resolve(a[1], p)
+            for unit in units:
+                if len(units) > 1:
+                    print(f'== {label(unit)}')
+                try:
+                    f = run_on(unit, p, path, bcast, status)
+                except (OSError, RuntimeError) as e:
+                    print(f'not reachable: {e}')
+                    continue
+                if '--raw' in flags:
+                    print(f.hex(' '))
+                show(f)
+
+        elif len(a) >= 3 and a[0] == 'set':
+            units = resolve(a[1], p)
+            build_command(STATUS_REQ, a[2:], False)  # validate the settings once before sending
+            for unit in units:
+                prefix = f'{label(unit)}: ' if len(units) > 1 else ''
+                try:
+                    new = run_on(unit, p, path, bcast,
+                                 lambda ip: set_values(ip, a[2:], app_rules='--app-rules' in flags))
+                except Refused as e:
+                    print(f'{prefix}not sent: {e}')
+                    continue
+                except (OSError, RuntimeError) as e:
+                    print(f'{prefix}not reachable: {e}')
+                    continue
+                if new is None:
+                    print(f'{prefix}sent (no confirmation frame received)')
+                elif len(units) > 1:
+                    print(f'{prefix}{summary(new)}')
+                else:
+                    show(new)
         else:
             print(__doc__)
     except Refused as e:
         sys.exit(f'Not sent: {e}')
+    except ProfileError as e:
+        sys.exit(f'Profile: {e}')
 
 
 if __name__ == '__main__':

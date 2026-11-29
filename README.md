@@ -83,9 +83,39 @@ Avoid `&` and `=` in them: the module cannot handle those.
 Options: `--interface "Wi-Fi 2"`, `--ssid SMART_xxxx` (repeatable), `--home-ssid NAME`,
 `--hotspot-password PW`, `--no-find`, `--manual` (you are already connected to the hotspot).
 
-## 2. Control the units
+## 2. Name the units
+
+`profile.json` (next to the scripts) gives each unit a name. `provision_ac.py` adds new units to it
+automatically as `ac-<last 4 of id>`; for units set up earlier, run `discover --save`.
 
 ```
+python ac_control.py discover -b 192.168.1.255 --save      # add units, remember the broadcast address
+python ac_control.py name ac-b2c3 bedroom --label="Bedroom"
+python ac_control.py list                                   # all units with their current state
+python ac_control.py forget bedroom
+```
+
+```json
+{
+  "broadcast": "192.168.1.255",
+  "devices": {
+    "bedroom": {"id": "08bc20a1b2c3", "ip": "192.168.1.44", "label": "Bedroom"}
+  }
+}
+```
+
+Anywhere a unit is expected you can use its **name**, its **IP**, its **id**, or **`all`**.
+If a named unit no longer answers at its saved IP, it is found again by id and the profile is
+updated. `profile.json` holds your units' ids and IPs and is in `.gitignore`;
+[profile.example.json](profile.example.json) shows the format. Use `--profile=PATH` or the
+`AC_PROFILE` environment variable to keep it elsewhere.
+
+## 3. Control the units
+
+```
+python ac_control.py set all power=off                      # every unit in the profile
+python ac_control.py set bedroom power=on mode=heat temp=22
+python ac_control.py status all
 python ac_control.py discover                     # find units (add -b 192.168.1.255 if needed)
 python ac_control.py status 192.168.1.44          # current state, add --raw for the bytes
 python ac_control.py set 192.168.1.44 power=on mode=cool temp=24 fan=auto

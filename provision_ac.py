@@ -6,7 +6,8 @@ Automatic mode (Windows, default):
     2. you pick one, several or all units
     3. for each unit: connects to its hotspot, sends your Wi-Fi settings, disconnects
        and removes the temporary Wi-Fi profile
-    4. finds the units on your home network and prints their IP addresses
+    4. finds the units on your home network, prints their IP addresses and adds
+       them to ac_control.py's profile.json (as ac-<last 4 of id>; rename them later)
 
 Manual mode (you already connected the PC to the AC hotspot yourself):
   python provision_ac.py --manual
@@ -403,8 +404,27 @@ def automatic(opts):
         found = find_units(done_ids)
         missing = [i for i in done_ids if i and i not in found.values()]
         if missing:
-            print(f'Not found yet: {", ".join(missing)}. Try later: python ac_control.py discover')
+            print(f'Not found yet: {", ".join(missing)}. Try later: python ac_control.py discover --save')
+        save_to_profile(found)
         print('Tip: give each unit a fixed IP address in your router.')
+
+
+def save_to_profile(found):
+    """Add the units found on the home network to ac_control's profile.json."""
+    if not found:
+        return
+    try:
+        import ac_control
+        path = ac_control.profile_path()
+        p = ac_control.load_profile(path)
+        msgs = ac_control.save_found(p, {ip: {'id': i, 'type': ''} for ip, i in found.items()})
+        ac_control.save_profile(path, p)
+    except Exception as e:  # never fail provisioning because of the profile
+        print(f'Could not update the profile: {e}')
+        return
+    for m in msgs:
+        print(f'  profile: {m}')
+    print(f'Name them with: python ac_control.py name <current-name> <new-name>   ({path})')
 
 
 def parse_args(argv):
