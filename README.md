@@ -11,7 +11,8 @@ Two small Python scripts, standard library only:
   fan (including stepless and turbo/quiet), swing, display, health, sleep, eco, auxiliary heater,
   drying and on/off timers.
 
-The full protocol is documented in **[PROTOCOL.md](PROTOCOL.md)**.
+The full protocol is documented in **[PROTOCOL.md](PROTOCOL.md)**, known units in
+**[DEVICES.md](DEVICES.md)**.
 
 ## Why this exists
 
@@ -32,9 +33,13 @@ the control protocol, that makes the units fully usable without the app or the c
 
 ## Compatibility
 
-Tested with Cooper&Hunter Nordic units whose Wi-Fi module has a MAC address starting with
-`08:BC:20` and a hotspot named `SMART_xxxx`. Likely to work with other units sold for the Home Easy
-app (homeeasylib lists the Cooper&Hunter Nordic Premium CH-S09FTXN-PW).
+| Brand | Model | Status |
+|---|---|---|
+| Cooper&Hunter | **Nordic R32** | ✅ Tested (3 units) |
+| Cooper&Hunter | Nordic Premium CH-S09FTXN-PW | ✅ Reported by [homeeasylib](https://github.com/ki0ki0/homeeasylib) |
+
+Full list, module details and how to add your unit: **[DEVICES.md](DEVICES.md)**.
+Likely to work with other units sold for the Home Easy app.
 
 Quick check: a compatible unit answers on **TCP 12416** and **UDP 12414**. If your unit answers on
 UDP 7000 instead, it is a Gree unit: use gree-remote or Home Assistant's Gree integration.
